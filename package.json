@@ -1,0 +1,50 @@
+{
+  "name": "comcigan-mcp",
+  "version": "1.0.0",
+  "description": "컴시간알리미 시간표 데이터를 제공하는 MCP 서버",
+  "type": "module",
+  "bin": {
+    "comcigan-mcp": "./dist/index.js"
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "prepublishOnly": "bun run build",
+    "start": "node dist/index.js",
+    "build": "bun build index.ts --target=node --outdir=./dist --minify",
+    "test": "bun test",
+    "check": "biome check",
+    "check:fix": "biome check --fix",
+    "typecheck": "tsc --noEmit"
+  },
+  "keywords": [
+    "mcp",
+    "comcigan",
+    "컴시간",
+    "시간표",
+    "timetable",
+    "model-context-protocol"
+  ],
+  "repository": {
+    "url": "https://github.com/tyeongkim/comcigan-mcp"
+  },
+  "author": {
+    "name": "Taeyeong Kim",
+    "url": "https://tyeongk.im",
+    "email": "contact@tyeongk.im"
+  },
+  "license": "MIT",
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.27.1",
+    "iconv-lite": "^0.7.2",
+    "zod": "^4.3.6"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2.4.5",
+    "@types/bun": "latest"
+  },
+  "peerDependencies": {
+    "typescript": "^5"
+  }
+}
