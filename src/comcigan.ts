@@ -8,10 +8,10 @@ const RegExes = {
   MainRoute: /(?<=\.\/)\d+(?=\?\d+l)/,
   SearchRoute: /(?<=\?)\d+(?=l)/,
   TimetableRoute: /(?<=')\d+(?=_')/,
-  TeacherCode: /(?<=성명=자료\.자료)\d+/,
-  OriginalCode: /(?<=원자료=Q자료\(자료.자료)\d+/,
-  DayCode: /(?<=일일자료=Q자료\(자료.자료)\d+/,
-  SubjectCode: /(?<=자료.자료)\d+(?=\[sb\])/,
+  TeacherCode: /(?<=성명=Q성명\(자료\.자료)\d+/,
+  OriginalCode: /(?<=원자료=Q자료\(자료\.자료)\d+/,
+  DayCode: /(?<=일일자료=Q자료\(자료\.자료)\d+/,
+  SubjectCode: /(?<=자료\.자료)\d+(?=\[sb\])/,
   WhiteSpace: /\0+$/,
 };
 
@@ -96,8 +96,28 @@ async function getRouteData(): Promise<RouteData> {
 
 function encodeEUCKR(str: string): string {
   return [...iconv.encode(str, 'euc-kr')]
-    .map((v) => `%${v.toString(16)}`)
+    .map((v) => `%${v.toString(16).toUpperCase().padStart(2, '0')}`)
     .join('');
+}
+
+interface CellValue {
+  code: number;
+  changed: boolean;
+}
+
+function parseCellValue(val: unknown): CellValue {
+  if (typeof val === 'number') {
+    return { code: val, changed: false };
+  }
+  if (typeof val === 'string') {
+    if (val.startsWith('>')) {
+      return { code: Number.parseInt(val.slice(1), 10) || 0, changed: true };
+    }
+
+    return { code: Number.parseInt(val, 10) || 0, changed: false };
+  }
+
+  return { code: 0, changed: false };
 }
 
 export async function searchSchool(keyword: string): Promise<School[]> {
@@ -133,56 +153,66 @@ export async function getTimetable(
 
   const data = parseResponse<Record<string, unknown>>(text);
 
-  const teachers = (data[`자료${routes.teacherCode}`] ?? []) as string[];
-  const subjects = (data[`자료${routes.subjectCode}`] ?? []) as string[];
-  const classCount = (data.학급수 ?? []) as number[];
-  const now = (data[`자료${routes.dayCode}`] ?? []) as number[][][][];
-  const original = (data[`자료${routes.originalCode}`] ?? []) as number[][][][];
+  const teachers = (data[`자료${routes.teacherCode}`] ?? []) as Array<string>;
+  const subjects = (data[`자료${routes.subjectCode}`] ?? []) as Array<string>;
+  const classCount = (data.학급수 ?? []) as Array<number>;
+  const now = (data[`자료${routes.dayCode}`] ?? []) as Array<
+    Array<Array<Array<unknown>>>
+  >;
+  const original = (data[`자료${routes.originalCode}`] ?? []) as Array<
+    Array<Array<Array<unknown>>>
+  >;
 
   const teachersLen =
     teachers.length > 1 ? Math.floor(Math.log10(teachers.length - 1)) + 1 : 1;
+  const divisor = 10 ** (teachersLen + 1);
+  const modulus = 10 ** teachersLen;
 
   const getSubject = (code: number): string =>
-    code ? (subjects[Math.floor(code / 10 ** (teachersLen + 1))] ?? '') : '';
+    code ? (subjects[Math.floor(code / divisor)] ?? '') : '';
   const getTeacher = (code: number): string =>
-    code ? (teachers[code % 10 ** teachersLen] ?? '') : '';
+    code ? (teachers[code % modulus] ?? '') : '';
 
-  const results: ClassTimetable[] = [];
+  const results: Array<ClassTimetable> = [];
 
   const gradeStart = grade ?? 1;
   const gradeEnd = grade ?? 3;
 
   for (let g = gradeStart; g <= gradeEnd; g++) {
-    if (!now[g]) continue;
+    const gradeData = now[g];
+    if (!gradeData) continue;
     const maxClass = classCount[g] ?? 0;
     const classStart = classNum ?? 1;
     const classEnd = classNum ?? maxClass;
 
     for (let c = classStart; c <= classEnd; c++) {
-      if (!now[g]?.[c]) continue;
+      const classData = gradeData[c];
+      if (!classData) continue;
 
-      const days: Record<string, TimetableEntry[]> = {};
+      const days: Record<string, Array<TimetableEntry>> = {};
 
       for (let d = 1; d <= 5; d++) {
-        const dayEntries: TimetableEntry[] = [];
-        if (!now[g]?.[c]?.[d]) continue;
+        const dayEntries: Array<TimetableEntry> = [];
+        const dayData = classData[d];
+        if (!dayData) continue;
 
-        for (let p = 1; p < (now[g]?.[c]?.[d]?.length ?? 0); p++) {
-          const nowCode = now[g]?.[c]?.[d]?.[p] ?? 0;
-          const origCode = original[g]?.[c]?.[d]?.[p] ?? 0;
+        const periodCount = dayData.length;
+        for (let p = 1; p < periodCount; p++) {
+          const nowCell = parseCellValue(dayData[p]);
+          const origCell = parseCellValue(original[g]?.[c]?.[d]?.[p]);
 
-          if (nowCode === 0) continue;
+          if (nowCell.code === 0) continue;
 
-          const changed = nowCode !== origCode;
+          const changed = nowCell.changed || nowCell.code !== origCell.code;
           const entry: TimetableEntry = {
-            subject: getSubject(nowCode),
-            teacher: getTeacher(nowCode),
+            subject: getSubject(nowCell.code),
+            teacher: getTeacher(nowCell.code),
             changed,
           };
 
-          if (changed && origCode > 0) {
-            entry.originalSubject = getSubject(origCode);
-            entry.originalTeacher = getTeacher(origCode);
+          if (changed && origCell.code > 0) {
+            entry.originalSubject = getSubject(origCell.code);
+            entry.originalTeacher = getTeacher(origCell.code);
           }
 
           dayEntries.push(entry);

@@ -8,7 +8,7 @@ const MOCK_PAGE_SOURCE = `
 function school_ra(sc){$.ajax({ url:'./36179?17384l'+sc});}
 function sc_data(sc,sc2,r,nw){var sc3='./36179?'+btoa(s7+'_'+da1+'_'+r);
 sc_data('73629_',sc,r,'0');}
-var 성명=자료.자료446;
+var 성명=Q성명(자료.자료446);
 var 원자료=Q자료(자료.자료481);
 var 일일자료=Q자료(자료.자료147);
 자료.자료492[sb]
@@ -66,7 +66,7 @@ const MOCK_TIMETABLE_CHANGED_RESPONSE = JSON.stringify({
       null,
       [
         null,
-        [null, 301, 502, 0, 0, 0],
+        [null, '>301', 502, 0, 0, 0],
         [null, 0, 0, 0, 0, 0],
         [null, 0, 0, 0, 0, 0],
         [null, 0, 0, 0, 0, 0],
@@ -220,6 +220,26 @@ describe('comcigan API', () => {
         expect(changedEntry.originalSubject).toBeDefined();
         expect(changedEntry.originalTeacher).toBeDefined();
       }
+    });
+
+    test('">" 접두사가 있는 셀은 변경된 시간표로 인식한다', async () => {
+      fetchResponses.set('/st', {
+        body: MOCK_PAGE_SOURCE,
+        encoding: 'euc-kr',
+      });
+      fetchResponses.set('_T?', {
+        body: MOCK_TIMETABLE_CHANGED_RESPONSE,
+      });
+
+      const results = await getTimetable(75444, 1, 1);
+      const monday = results[0]?.days.월;
+
+      expect(monday).toBeDefined();
+      expect(monday?.[0]?.changed).toBe(true);
+      expect(monday?.[0]?.subject).toBe('국어');
+      expect(monday?.[0]?.teacher).toBe('김교사');
+      expect(monday?.[0]?.originalSubject).toBe('영어');
+      expect(monday?.[0]?.originalTeacher).toBe('김교사');
     });
 
     test('데이터가 없으면 에러를 던진다', async () => {
